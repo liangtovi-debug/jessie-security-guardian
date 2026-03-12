@@ -1,0 +1,16 @@
+# Logs
+*.log
+logs/
+
+# macOS
+.DS_Store
+*.swp
+*~
+
+# Environment
+.env
+.env.local
+
+# Temporary files
+tmp/
+temp/
