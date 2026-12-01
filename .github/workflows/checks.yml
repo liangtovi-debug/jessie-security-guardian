@@ -1,0 +1,42 @@
+name: Guardian checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck -s bash -x --severity=warning jessie_security.sh lib/checks.sh install.sh tests/*.sh
+
+  macos:
+    name: macOS regression
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check Bash scripts and LaunchAgent definition
+        run: |
+          for file in jessie_security.sh install.sh lib/checks.sh tests/*.sh; do /bin/bash -n "$file"; done
+          plutil -lint com.jessie.security.plist
+      - name: Run scanner regressions with system Bash
+        run: /bin/bash tests/scan.sh
+      - name: Run installer regressions with system Bash
+        run: /bin/bash tests/install.sh
+      - name: Verify the native unified log query
+        shell: /bin/bash --noprofile --norc -e {0}
+        run: |
+          source ./jessie_security.sh
+          system_log show --style compact --last 1m --predicate 'eventMessage == "Jessie Guardian CI probe"' >/dev/null
