@@ -1,0 +1,76 @@
+name: Guardian checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: guardian-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck -s bash -x --severity=warning jessie_security.sh lib/checks.sh install.sh tests/*.sh
+
+  macos:
+    name: macOS regression
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check Bash scripts and LaunchAgent definition
+        run: |
+          for file in jessie_security.sh install.sh lib/checks.sh tests/*.sh; do /bin/bash -n "$file"; done
+          plutil -lint com.jessie.security.plist
+      - name: Run scanner regressions with system Bash
+        run: /bin/bash tests/scan.sh
+      - name: Run installer regressions with system Bash
+        run: /bin/bash tests/install.sh
+      - name: Verify the native unified log query
+        shell: /bin/bash --noprofile --norc -e {0}
+        run: |
+          source ./jessie_security.sh
+          system_log show --style compact --last 1m --predicate 'eventMessage == "Jessie Guardian CI probe"' >/dev/null
+      - name: Install, run and remove the LaunchAgent on the hosted Mac
+        run: |
+          service="gui/$(id -u)/com.jessie.security"
+          /bin/bash install.sh
+          trap '/bin/bash install.sh uninstall' EXIT
+          launchctl print "$service" >/dev/null
+          launchctl kickstart "$service"
+          scan_output=''
+          for ((attempt=0; attempt<60; attempt++)); do
+            for candidate in "$HOME/.openclaw/logs/security"/security_report_*.log; do
+              if [[ -f $candidate ]] && grep -q '扫描汇总' "$candidate"; then
+                scan_output=$candidate
+                break 2
+              fi
+            done
+            sleep 1
+          done
+          test -n "$scan_output"
+          test -s "$HOME/.openclaw/state/jessie-security/admin-members"
+          grep -E '扫描汇总 alerts=[0-9]+ incomplete=[0-9]+' "$scan_output"
+          grep -F '检查未完成' "$scan_output" || true
+          grep -F '过去一小时 认证失败' "$scan_output" >/dev/null
+          grep -F '过去一小时 sudo 授权失败' "$scan_output" >/dev/null
+          /bin/bash install.sh uninstall
+          trap - EXIT
+          if launchctl print "$service" >/dev/null 2>&1; then
+            echo "LaunchAgent is still registered" >&2
+            exit 1
+          fi
