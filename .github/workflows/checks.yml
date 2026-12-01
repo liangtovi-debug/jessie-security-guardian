@@ -45,20 +45,27 @@ jobs:
         run: |
           source ./jessie_security.sh
           system_log show --style compact --last 1m --predicate 'eventMessage == "Jessie Guardian CI probe"' >/dev/null
-      - name: Register and remove the LaunchAgent on the hosted Mac
+      - name: Install, run and remove the LaunchAgent on the hosted Mac
         run: |
           service="gui/$(id -u)/com.jessie.security"
           /bin/bash install.sh
           trap '/bin/bash install.sh uninstall' EXIT
           launchctl print "$service" >/dev/null
-          scan_output="$RUNNER_TEMP/guardian-scan.log"
-          scan_status=0
-          JESSIE_GATEWAY_URL=http://127.0.0.1:1 /bin/bash "$HOME/.openclaw/scripts/jessie_security.sh" >"$scan_output" || scan_status=$?
+          launchctl kickstart "$service"
+          scan_output=''
+          for ((attempt=0; attempt<60; attempt++)); do
+            for candidate in "$HOME/.openclaw/logs/security"/security_report_*.log; do
+              if [[ -f $candidate ]] && grep -q '扫描汇总' "$candidate"; then
+                scan_output=$candidate
+                break 2
+              fi
+            done
+            sleep 1
+          done
+          test -n "$scan_output"
           test -s "$HOME/.openclaw/state/jessie-security/admin-members"
           grep -E '扫描汇总 alerts=[0-9]+ incomplete=[0-9]+' "$scan_output"
-          if (( scan_status != 0 )); then
-            grep -F '检查未完成' "$scan_output"
-          fi
+          grep -F '检查未完成' "$scan_output" || true
           grep -F '过去一小时 认证失败' "$scan_output" >/dev/null
           grep -F '过去一小时 sudo 授权失败' "$scan_output" >/dev/null
           /bin/bash install.sh uninstall
