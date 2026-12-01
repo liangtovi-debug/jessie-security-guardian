@@ -212,7 +212,7 @@ check_openclaw() {
         elif [ ! -O "$file" ] || { [ "$mode" != 600 ] && [ "$mode" != 400 ]; }; then
             alert "OpenClaw 配置应归当前用户所有，权限应为 600 或 400"
         else
-            report "OpenClaw 配置权限为 $mode，归当前用户所有"
+            report "OpenClaw 配置权限为 ${mode}，归当前用户所有"
         fi
     done
     if [ "$found" -eq 0 ]; then
@@ -249,7 +249,7 @@ count_log_events() {
     local label phrase threshold count
     label=$1; phrase=$2; threshold=$3
     if ! count=$(set -o pipefail
-        system_log show --style compact --last 1h --predicate "eventMessage CONTAINS[c] \"$phrase\"" 2>/dev/null |
+        system_log show --info --style compact --last 1h --predicate "eventMessage CONTAINS[c] \"$phrase\"" 2>/dev/null |
             awk -v phrase="$phrase" '
                 /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9][.[:space:]]/ &&
                 index(tolower($0), phrase) { n++ }
@@ -257,9 +257,9 @@ count_log_events() {
     ); then
         unavailable "$label 系统日志查询失败"
     elif [ "$count" -gt "$threshold" ]; then
-        alert "过去一小时 $label：$count 次（阈值 $threshold）"
+        alert "过去一小时 ${label}：$count 次（阈值 ${threshold}）"
     else
-        report "过去一小时 $label：$count 次"
+        report "过去一小时 ${label}：$count 次"
     fi
 }
 
