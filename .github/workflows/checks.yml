@@ -40,3 +40,15 @@ jobs:
         run: |
           source ./jessie_security.sh
           system_log show --style compact --last 1m --predicate 'eventMessage == "Jessie Guardian CI probe"' >/dev/null
+      - name: Register and remove the LaunchAgent on the hosted Mac
+        run: |
+          service="gui/$(id -u)/com.jessie.security"
+          /bin/bash install.sh
+          trap '/bin/bash install.sh uninstall' EXIT
+          launchctl print "$service" >/dev/null
+          /bin/bash install.sh uninstall
+          trap - EXIT
+          if launchctl print "$service" >/dev/null 2>&1; then
+            echo "LaunchAgent is still registered" >&2
+            exit 1
+          fi
