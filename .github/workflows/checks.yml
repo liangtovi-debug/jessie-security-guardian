@@ -51,6 +51,16 @@ jobs:
           /bin/bash install.sh
           trap '/bin/bash install.sh uninstall' EXIT
           launchctl print "$service" >/dev/null
+          scan_output="$RUNNER_TEMP/guardian-scan.log"
+          scan_status=0
+          JESSIE_GATEWAY_URL=http://127.0.0.1:1 /bin/bash "$HOME/.openclaw/scripts/jessie_security.sh" >"$scan_output" || scan_status=$?
+          test -s "$HOME/.openclaw/state/jessie-security/admin-members"
+          grep -E '扫描汇总 alerts=[0-9]+ incomplete=[0-9]+' "$scan_output"
+          if (( scan_status != 0 )); then
+            grep -F '检查未完成' "$scan_output"
+          fi
+          grep -F '过去一小时 认证失败' "$scan_output" >/dev/null
+          grep -F '过去一小时 sudo 授权失败' "$scan_output" >/dev/null
           /bin/bash install.sh uninstall
           trap - EXIT
           if launchctl print "$service" >/dev/null 2>&1; then
